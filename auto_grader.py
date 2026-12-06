@@ -255,11 +255,15 @@ class AutoGrader():
             csv_header += f"{prob_name},"
             for j in range(self.case_num[i]):
                 csv_header += f"{prob_name}-case-{j+1},"
+        score_vector_queue = self.hw_name == "hw4" and "2" in self.prob_names
+        score_csv_header = csv_header
+        if score_vector_queue:
+            score_csv_header += "2-vector-deduction,"
         csv_header += "total-score,"
         csv_header += "\n"
 
         f_result.write(csv_header)
-        f_score.write(csv_header)
+        f_score.write(score_csv_header + "total-score,\n")
 
 
         # write second csv header
@@ -296,6 +300,8 @@ class AutoGrader():
                         student_score_result += f"{case_score},"
                         student_score_sum += case_score
                 
+                if score_vector_queue:
+                    student_score_result += "0,"
                 student_score_result += f"{student_score_sum},"
 
                 # write zip_not_submitted_list
@@ -309,6 +315,7 @@ class AutoGrader():
                     student_case_result = json.load(f)
 
                 for i, prob_name in enumerate(self.prob_names):
+                    before_problem = student_score_sum
                     prob_output = student_case_result[f"{prob_name}"]
                     student_result += f"{prob_output},"
 
@@ -346,9 +353,19 @@ class AutoGrader():
                                 f_fail_list.write(f"{s_id},{prob_name},{j+1}\n")
                                 is_regrade = True
                 
+                    if score_vector_queue and prob_name == "2":
+                        vector_deduction = 0
+                        if (student_case_result["2"] == "file-submitted"
+                                and student_case_result.get("2-vector-order-queue") == "not-detected"):
+                            earned_case_points = student_score_sum - before_problem - prob_score
+                            vector_deduction = min(4, earned_case_points)
+                            student_score_sum -= vector_deduction
+
                 if is_regrade: f_regrade_list.write(f'{s_id}\n')
 
                 student_result += ","
+                if score_vector_queue:
+                    student_score_result += f"{vector_deduction},"
                 student_score_result += f"{student_score_sum},"
 
 

@@ -6,7 +6,8 @@ import shutil
 import multiprocessing
 
 from functions import (has_dir, find_function, is_file_empty, find_member_functions,
-                       find_line, get_answer_files, matches_allowed_destructor_orders)
+                       find_line, get_answer_files, matches_allowed_destructor_orders,
+                       uses_vector_order_queue)
 from report_print import ReportPrint
 
 
@@ -134,15 +135,29 @@ class AutoGradeStudent:
             is_exist = False
             correct_file_name = f"./student_submission/{self.s_id}/{self.hw_name}_{prob_name}_{self.s_id}.cpp"
             
-            for cpp_file in student_cpp_files:
-                submit_file_name = f"./student_submission/{self.s_id}/{cpp_file}"
-                # use errors="replace" to handle student code encoded with EUC-KR
-                with open(submit_file_name, 'r', errors="replace") as wrong_file: submit_file_content = wrong_file.read()
-                is_exist = self.__is_function_inside_file(submit_file_content, prob_name, is_class)
-                if is_exist: break
+            if self.hw_pattern[prob_name].get("filename_only"):
+                prefix = re.escape(self.hw_name) + r"_\s*" + re.escape(prob_name)
+                suffix = re.escape(str(self.s_id)) + r"\.cpp"
+                pattern = re.compile(prefix + r"_(?:.*_)?" + suffix, re.IGNORECASE)
+                matches = sorted(name for name in student_cpp_files if pattern.fullmatch(name))
+                originals = [name for name in matches if name != os.path.basename(correct_file_name)]
+                if len(originals) > 1:
+                    ret_log += f"\tE: ambiguous files for problem {prob_name}: {originals}\n"
+                    continue
+                if matches:
+                    submit_file_name = os.path.join(student_dir, (originals or matches)[0])
+                    is_exist = True
+            else:
+                for cpp_file in student_cpp_files:
+                    submit_file_name = f"./student_submission/{self.s_id}/{cpp_file}"
+                    # use errors="replace" to handle student code encoded with EUC-KR
+                    with open(submit_file_name, 'r', errors="replace") as wrong_file: submit_file_content = wrong_file.read()
+                    is_exist = self.__is_function_inside_file(submit_file_content, prob_name, is_class)
+                    if is_exist: break
 
             if is_exist:
-                shutil.copy(submit_file_name, correct_file_name)
+                if os.path.abspath(submit_file_name) != os.path.abspath(correct_file_name):
+                    shutil.copy(submit_file_name, correct_file_name)
 
                 # change CRLF into LF in submission
                 dos2unix_command = ['dos2unix', correct_file_name]
@@ -417,6 +432,13 @@ class AutoGradeStudent:
                 student_score[f"{prob_name}"] = "file-not-submitted"
             else:
                 student_score[f"{prob_name}"] = "file-submitted"
+                if self.hw_name == "hw4" and prob_name == "2":
+                    source_file = f"./student_submission/{self.s_id}/hw4_2_{self.s_id}.cpp"
+                    if os.path.isfile(source_file):
+                        with open(source_file, encoding="utf-8", errors="replace") as source:
+                            student_score["2-vector-order-queue"] = (
+                                "detected" if uses_vector_order_queue(source.read()) else "not-detected"
+                            )
                 for j in range(self.case_num[i]):
                     ret_log += f"\t{self.s_id} : case {j+1}\n"
                     output_file = f"./outputs/{self.s_id}/{self.hw_name}_{prob_name}_case_{j+1}_{self.s_id}"

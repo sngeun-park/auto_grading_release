@@ -4,6 +4,45 @@ import glob
 import itertools
 
 
+def uses_vector_order_queue(source):
+    """Check that the same vector<Order> is modified on enqueue and dequeue."""
+    source = re.sub(
+        r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|'
+        r"'(?:\\.|[^'\\])*'",
+        ' ', source,
+    )
+    queues = re.findall(
+        r'\b(?:std\s*::\s*)?vector\s*<\s*Order\s*>\s+([A-Za-z_]\w*)', source,
+    )
+
+    def method_body(method):
+        match = re.search(
+            rf'\b(?:OrderProcessing\s*::\s*)?{method}\s*\([^{{}};]*\)\s*\{{',
+            source,
+        )
+        if not match:
+            return ''
+        depth = 1
+        for index in range(match.end(), len(source)):
+            if source[index] == '{':
+                depth += 1
+            elif source[index] == '}':
+                depth -= 1
+                if depth == 0:
+                    return source[match.end():index]
+        return ''
+
+    enqueue = method_body('addOrder')
+    dequeue = method_body('serveOrder')
+    for name in queues:
+        member = rf'\b{re.escape(name)}\s*\.\s*'
+        inserts = re.search(member + r'(?:push_back|emplace_back|insert|emplace|resize)\s*\(', enqueue)
+        removes = re.search(member + r'(?:erase|pop_back|clear|resize)\s*\(', dequeue)
+        if inserts and removes:
+            return True
+    return False
+
+
 def get_answer_files(hw_name, prob_name, case_num):
     """Return the primary and numbered alternative answers for a grading case."""
     answer_prefix = f"{hw_name}_{prob_name}_case_{case_num}_answer"
